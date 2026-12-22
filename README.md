@@ -21,7 +21,7 @@ The customer asks for black dresses and gets a carousel with the available color
 
 ![Key moments of the demo](docs/demo-screenshots.png)
 
-▶ [Full-quality video (1:26, MP4)](docs/demo.mp4)
+▶ [Full-quality video (1:26, MP4)](https://github.com/RanimBenMbarek/WhatsApp-AI-Commerce-Agent/raw/main/docs/demo.mp4)
 
 ---
 
