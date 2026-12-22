@@ -38,3 +38,11 @@ class InvalidShippingFeeError(OrderServiceError):
 class CheckoutNotConfirmedError(OrderServiceError):
     """Raised when checkout has not been explicitly confirmed."""
 
+
+
+class OrderQuantityLimitError(OrderServiceError):
+    """Raised when an order line exceeds the allowed quantity."""
+
+
+class CheckoutChangedError(OrderServiceError):
+    """Raised when the cart no longer matches the confirmed checkout."""

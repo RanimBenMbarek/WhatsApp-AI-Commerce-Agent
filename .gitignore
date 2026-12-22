@@ -10,4 +10,4 @@ wheels/
 .venv
 .env
 /data
-/tests 
+api_test.py

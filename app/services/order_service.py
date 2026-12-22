@@ -11,11 +11,13 @@ from app.exceptions.cart import (
     VariantUnavailableError,
 )
 from app.exceptions.order import (
+    CheckoutChangedError,
     CheckoutNotConfirmedError,
     DemoCatalogDataError,
     EmptyCartError,
     InvalidShippingFeeError,
     OrderNotFoundError,
+    OrderQuantityLimitError,
 )
 from app.models.cart import Cart
 from app.models.order import (
@@ -39,6 +41,7 @@ from app.schemas.order import (
 logger = logging.getLogger(__name__)
 
 CENT = Decimal("0.01")
+MAX_ORDER_LINE_QUANTITY = 10
 
 
 class OrderService:
@@ -81,6 +84,14 @@ class OrderService:
             )
 
     @staticmethod
+    def _validate_line_quantity(quantity: int) -> None:
+        if quantity > MAX_ORDER_LINE_QUANTITY:
+            raise OrderQuantityLimitError(
+                f"A maximum of {MAX_ORDER_LINE_QUANTITY} units per item "
+                "can be ordered."
+            )
+
+    @staticmethod
     def _validate_cart(cart: Cart) -> None:
         if not cart.items:
             raise EmptyCartError("Cannot create an order from an empty cart.")
@@ -112,6 +123,8 @@ class OrderService:
                 raise EmptyCartError(
                     "Every order item must have a positive quantity."
                 )
+
+            OrderService._validate_line_quantity(item.quantity)
 
             if item.quantity > variant.stock_quantity:
                 raise DemoCatalogDataError(
@@ -203,6 +216,8 @@ class OrderService:
                     "Every checkout item must have a positive quantity."
                 )
 
+            self._validate_line_quantity(item.quantity)
+
             if variant.price_is_demo:
                 requires_price_verification = True
 
@@ -260,12 +275,18 @@ class OrderService:
         payment_method: PaymentMethod | str | None = PaymentMethod.ON_DELIVERY,
         *,
         confirmed: bool = False,
+        expected_items: list[tuple[UUID, int, Decimal]] | None = None,
+        expected_total: Decimal | None = None,
     ) -> Order:
         """Create an order and convert its cart in one transaction.
 
         Only a trusted application flow should call this method after
         explicit checkout confirmation. Do not expose the `confirmed`
         argument directly as an LLM-controlled tool parameter.
+
+        expected_items (variant ID, quantity, unit price) and
+        expected_total hold what the customer confirmed; the order is
+        refused if the locked cart no longer matches them.
         """
         if not confirmed:
             raise CheckoutNotConfirmedError(
@@ -283,12 +304,27 @@ class OrderService:
         )
 
         try:
+            # The cart row lock makes concurrent attempts on the same cart
+            # wait, then find it converted; variant locks protect stock.
             cart = self.cart_repository.get_active_cart_for_customer(
-                customer_id
+                customer_id,
+                lock=True,
             )
 
             if cart is None:
                 raise CartNotFoundError("No active cart was found.")
+
+            self.cart_repository.lock_variants(
+                [item.variant_id for item in cart.items]
+            )
+
+            if expected_items is not None and sorted(expected_items) != sorted(
+                (item.variant_id, item.quantity, self._money(item.variant.price))
+                for item in cart.items
+            ):
+                raise CheckoutChangedError(
+                    "The cart changed after the checkout summary."
+                )
 
             self._validate_cart(cart)
 
@@ -304,6 +340,11 @@ class OrderService:
 
             shipping_fee = self._money(shipping_fee)
             total = self._money(subtotal + shipping_fee)
+
+            if expected_total is not None and total != expected_total:
+                raise CheckoutChangedError(
+                    "The order total changed after the checkout summary."
+                )
 
             order = Order(
                 order_number=f"ORD-{uuid4().hex[:12].upper()}",
@@ -339,7 +380,11 @@ class OrderService:
 
             self.order_repository.add_items(order_items)
 
-            # The order, its items, and cart conversion share one transaction.
+            for item in cart.items:
+                item.variant.stock_quantity -= item.quantity
+
+            # The order, its items, stock, and cart conversion share one
+            # transaction.
             cart.status = "converted"
 
             self.db.commit()

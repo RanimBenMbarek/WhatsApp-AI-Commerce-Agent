@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.db.session import SessionLocal
 from app.repositories.product_repository import ProductRepository
+from app.tools.product_availability import DEMO_DATA_NOTICE, data_status
 
 
 def create_product_search_tool(
@@ -26,6 +27,17 @@ def create_product_search_tool(
                 description="Product name, brand, or description keywords.",
             ),
         ] = "",
+        category_name: Annotated[
+            str | None,
+            Field(
+                max_length=100,
+                description=(
+                    "Product category name, such as Dresses, Shoes, "
+                    "Swimwear, or Accessories. Use only categories "
+                    "that exist in the store catalog."
+                ),
+            ),
+        ] = None,
         color: Annotated[
             str | None,
             Field(
@@ -59,12 +71,14 @@ def create_product_search_tool(
             ),
         ] = 5,
     ) -> str:
-        """Search active store products using text and optional variant filters.
+        """Search active store products using text and optional filters.
 
-        Use this tool for product discovery. Color, size, and maximum price
-        filters are applied to active variants. Returned prices and stock
-        may be demo data; check their demo flags before describing them
-        as confirmed selling prices or live availability.
+        Use category_name to restrict results to a product category.
+        Use color, size, and max_price to filter active variants.
+
+        Returned prices and stock may be demo data; check their demo
+        flags before describing them as confirmed selling prices
+        or live availability.
         """
 
         with session_factory() as db:
@@ -72,11 +86,15 @@ def create_product_search_tool(
             products = repository.search_active_products(
                 query=query,
                 limit=limit,
+                category_name=category_name,
                 color=color,
                 size=size,
                 max_price=max_price,
             )
 
+            colors = repository.get_active_colors(
+                [product.id for product in products]
+            )
             results = []
 
             for product in products:
@@ -87,19 +105,31 @@ def create_product_search_tool(
                         "description": product.description,
                         "brand": product.brand,
                         "category_id": str(product.category_id),
+                        # All colors, while "variants" holds only the
+                        # matching ones; photos may show any of them.
+                        "colors": _requested_first(
+                            colors.get(product.id, []), color
+                        ),
                         "images": [
                             image.image_url for image in product.images
                         ],
                         "variants": [
                             {
+                                "variant_id": str(variant.id),
                                 "sku": variant.sku,
                                 "size": variant.size,
                                 "color": variant.color,
                                 "attributes": variant.attributes,
                                 "price": str(variant.price),
                                 "price_is_demo": variant.price_is_demo,
+                                "price_status": data_status(
+                                    variant.price_is_demo
+                                ),
                                 "stock_quantity": variant.stock_quantity,
                                 "stock_is_demo": variant.stock_is_demo,
+                                "stock_status": data_status(
+                                    variant.stock_is_demo
+                                ),
                                 "images": [
                                     image.image_url
                                     for image in variant.images
@@ -110,9 +140,23 @@ def create_product_search_tool(
                     }
                 )
 
-        return json.dumps(
-            {"count": len(results), "products": results},
-            ensure_ascii=False,
-        )
+        response = {"count": len(results), "products": results}
+
+        if any(
+            variant["price_is_demo"] or variant["stock_is_demo"]
+            for product in results
+            for variant in product["variants"]
+        ):
+            response["customer_notice"] = DEMO_DATA_NOTICE
+
+        return json.dumps(response, ensure_ascii=False)
 
     return search_products
+
+
+def _requested_first(colors: list[str], requested: str | None) -> list[str]:
+    if not requested or not requested.strip():
+        return colors
+
+    wanted = requested.strip().lower()
+    return sorted(colors, key=lambda value: wanted not in value.lower())

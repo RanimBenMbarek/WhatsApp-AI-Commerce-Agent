@@ -17,7 +17,11 @@ class CartRepository:
     def get_active_cart_for_customer(
         self,
         customer_id: UUID,
+        lock: bool = False,
     ) -> Cart | None:
+        """Return the customer's active cart; lock=True locks its row
+        until the transaction ends."""
+
         statement = (
             select(Cart)
             .where(
@@ -25,12 +29,36 @@ class CartRepository:
                 Cart.status == "active",
             )
             .options(
-                selectinload(Cart.items).selectinload(CartItem.variant)
+                selectinload(Cart.items)
+                .selectinload(CartItem.variant)
+                .selectinload(ProductVariant.product)
             )
             .order_by(Cart.created_at.desc())
             .limit(1)
+            # Sessions keep loaded objects after commit, so without this a
+            # reload would return the cart's items as they were first loaded.
+            .execution_options(populate_existing=True)
         )
+
+        if lock:
+            statement = statement.with_for_update(of=Cart)
+
         return self.db.scalar(statement)
+
+    def lock_variants(self, variant_ids: list[UUID]) -> list[ProductVariant]:
+        """Lock variant rows and reload their current stock.
+
+        Rows are locked in ID order so concurrent orders cannot deadlock.
+        """
+
+        statement = (
+            select(ProductVariant)
+            .where(ProductVariant.id.in_(variant_ids))
+            .order_by(ProductVariant.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return list(self.db.scalars(statement).all())
 
     def get_cart_for_customer(
         self,

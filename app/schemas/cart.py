@@ -15,10 +15,18 @@ class CartItemUpdateRequest(BaseModel):
     quantity: int = Field(gt=0)
 
 
+class CartProductResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    name: str
+
+
 class CartVariantResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
+    product: CartProductResponse
     sku: str
     size: str | None
     color: str | None
