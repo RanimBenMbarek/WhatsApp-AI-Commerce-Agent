@@ -37,7 +37,12 @@ def create_cart_tools(
     def add_to_cart(
         variant_id: Annotated[
             UUID,
-            Field(description="Exact product variant UUID from catalog results."),
+            Field(
+                description=(
+                    "The variant_id from search_products or "
+                    "check_product_availability results, never the SKU."
+                ),
+            ),
         ],
         runtime: ToolRuntime[CommerceAgentContext],
         quantity: Annotated[

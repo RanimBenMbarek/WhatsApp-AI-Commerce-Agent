@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.db.session import SessionLocal
 from app.repositories.product_repository import ProductRepository
+from app.tools.product_availability import DEMO_DATA_NOTICE, data_status
 
 
 def create_product_search_tool(
@@ -106,14 +107,21 @@ def create_product_search_tool(
                         ],
                         "variants": [
                             {
+                                "variant_id": str(variant.id),
                                 "sku": variant.sku,
                                 "size": variant.size,
                                 "color": variant.color,
                                 "attributes": variant.attributes,
                                 "price": str(variant.price),
                                 "price_is_demo": variant.price_is_demo,
+                                "price_status": data_status(
+                                    variant.price_is_demo
+                                ),
                                 "stock_quantity": variant.stock_quantity,
                                 "stock_is_demo": variant.stock_is_demo,
+                                "stock_status": data_status(
+                                    variant.stock_is_demo
+                                ),
                                 "images": [
                                     image.image_url
                                     for image in variant.images
@@ -124,9 +132,15 @@ def create_product_search_tool(
                     }
                 )
 
-        return json.dumps(
-            {"count": len(results), "products": results},
-            ensure_ascii=False,
-        )
+        response = {"count": len(results), "products": results}
+
+        if any(
+            variant["price_is_demo"] or variant["stock_is_demo"]
+            for product in results
+            for variant in product["variants"]
+        ):
+            response["customer_notice"] = DEMO_DATA_NOTICE
+
+        return json.dumps(response, ensure_ascii=False)
 
     return search_products

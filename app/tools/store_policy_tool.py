@@ -28,8 +28,8 @@ def create_store_policy_tools(
 
         Only communicate policy details returned as configured.
         If the policy is not configured or unavailable, explain that
-        the store has not provided confirmed information and recommend
-        contacting store support. Never invent policy details.
+        the store has not confirmed this information yet. Never invent
+        policy details or contact details.
         """
 
         result = service.get_policy(topic)
@@ -42,8 +42,9 @@ def create_store_policy_tools(
         if result["status"] == "not_configured":
             return (
                 f"The store's {topic} policy has not been configured. "
-                "Do not guess. Explain that the customer should contact "
-                "store support for confirmation."
+                "Do not guess. Tell the customer the store has not "
+                "confirmed this information yet. Do not invent contact "
+                "details, websites, or processes."
             )
 
         if result["status"] == "unsupported_topic":
@@ -51,7 +52,8 @@ def create_store_policy_tools(
 
         return (
             "The store policy source is currently unavailable. "
-            "Do not guess; recommend contacting store support."
+            "Do not guess. Tell the customer this information cannot be "
+            "confirmed right now. Do not invent contact details."
         )
 
     return [get_store_policy]

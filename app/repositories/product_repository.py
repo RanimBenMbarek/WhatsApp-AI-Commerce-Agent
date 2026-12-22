@@ -160,3 +160,18 @@ class ProductRepository:
         )
 
         return product, variants
+
+    def get_active_by_ids(self, product_ids: list[UUID]) -> list[Product]:
+        """Retrieve the active products among the given IDs."""
+
+        if not product_ids:
+            return []
+
+        return list(
+            self.db.scalars(
+                select(Product).where(
+                    Product.id.in_(product_ids),
+                    Product.status == "active",
+                )
+            ).all()
+        )
