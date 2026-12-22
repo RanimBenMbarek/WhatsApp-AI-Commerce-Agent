@@ -1,7 +1,9 @@
 from uuid import UUID
 
 from app.utils.product_cards import (
+    MAX_CARD_BODY_LENGTH,
     MAX_CAROUSEL_CARDS,
+    _card_body,
     build_product_carousel,
     parse_product_button_payload,
     select_carousel_products,
@@ -136,3 +138,25 @@ def test_parse_product_button_payload():
     assert parse_product_button_payload(product_id) is None
     assert parse_product_button_payload("product:not-a-uuid") is None
     assert parse_product_button_payload("product:") is None
+
+
+def test_card_lists_all_colors_of_the_product():
+    product = {**make_product(), "colors": ["Black", "Gray", "Khaki"]}
+
+    assert _card_body(product).endswith("\nColors: Black, Gray, Khaki")
+    assert _card_body({**make_product(), "colors": ["Black"]}).endswith("\nColor: Black")
+    assert "Color" not in _card_body(make_product())
+
+
+def test_color_line_is_shortened_to_the_card_limit():
+    product = {
+        **make_product(name="X" * 100),
+        "colors": ["Black", "Beige", "Dark Green", "Fuchsia Pink", "Light Blue", "White", "Navy"],
+        "variants": [{"price": "50.59", "price_is_demo": False}],
+    }
+
+    body = _card_body(product)
+
+    assert len(body) <= MAX_CARD_BODY_LENGTH
+    assert body.split("\n")[-1].startswith("Colors: Black")
+    assert body.endswith(" +" + body.rsplit("+", 1)[1])

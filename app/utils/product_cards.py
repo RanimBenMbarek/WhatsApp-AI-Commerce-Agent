@@ -19,6 +19,7 @@ MIN_CAROUSEL_CARDS = 2
 MAX_CAROUSEL_CARDS = 10
 MAX_CAROUSEL_BODY_LENGTH = 1024
 MAX_CARD_NAME_LENGTH = 100
+MAX_CARD_BODY_LENGTH = 160
 
 NAME_SUBTITLE_SEPARATORS = (" — ", " – ", " | ", " - ")
 MIN_SHORT_NAME_LENGTH = 15
@@ -108,7 +109,30 @@ def _card_body(product: dict[str, Any]) -> str:
         if price:
             lines.append(price)
 
-    return "\n".join(lines)
+    body = "\n".join(lines)
+    colors = _colors_line(
+        product.get("colors") or [],
+        MAX_CARD_BODY_LENGTH - len(body) - 1,
+    )
+
+    return f"{body}\n{colors}" if colors else body
+
+
+def _colors_line(colors: list[str], max_length: int) -> str | None:
+    """List the colors, shortening to "+N" so the line fits."""
+
+    label = "Color" if len(colors) == 1 else "Colors"
+
+    for shown in range(len(colors), 0, -1):
+        line = f"{label}: {', '.join(colors[:shown])}"
+
+        if shown < len(colors):
+            line += f" +{len(colors) - shown}"
+
+        if len(line) <= max_length:
+            return line
+
+    return None
 
 
 def _short_name(name: str) -> str:

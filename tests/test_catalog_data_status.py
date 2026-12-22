@@ -59,6 +59,7 @@ def search(monkeypatch, variant):
     )
     repository = MagicMock()
     repository.search_active_products.return_value = [product]
+    repository.get_active_colors.return_value = {}
     monkeypatch.setattr(
         product_search, "ProductRepository", MagicMock(return_value=repository)
     )
@@ -127,3 +128,20 @@ def test_both_tools_return_the_database_variant_id_not_the_sku(monkeypatch):
         assert variant["sku"] == "SKU-1"
         assert variant["size"] == "M"
         assert variant["color"] == "Black"
+
+
+def test_search_lists_every_color_with_the_requested_one_first(monkeypatch):
+    product = SimpleNamespace(
+        id=uuid4(), name="Wrap Dress", description=None, brand=None,
+        category_id=uuid4(), images=[], variants=[],
+    )
+    repository = MagicMock()
+    repository.search_active_products.return_value = [product]
+    repository.get_active_colors.return_value = {product.id: ["Beige", "Black", "Gray"]}
+    monkeypatch.setattr(product_search, "ProductRepository", MagicMock(return_value=repository))
+    tool = product_search.create_product_search_tool(session_factory=session_factory())
+
+    result = json.loads(tool.invoke({"category_name": "Dresses", "color": "black"}))
+
+    assert result["products"][0]["colors"] == ["Black", "Beige", "Gray"]
+    repository.get_active_colors.assert_called_once_with([product.id])

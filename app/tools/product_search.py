@@ -92,6 +92,9 @@ def create_product_search_tool(
                 max_price=max_price,
             )
 
+            colors = repository.get_active_colors(
+                [product.id for product in products]
+            )
             results = []
 
             for product in products:
@@ -102,6 +105,11 @@ def create_product_search_tool(
                         "description": product.description,
                         "brand": product.brand,
                         "category_id": str(product.category_id),
+                        # All colors, while "variants" holds only the
+                        # matching ones; photos may show any of them.
+                        "colors": _requested_first(
+                            colors.get(product.id, []), color
+                        ),
                         "images": [
                             image.image_url for image in product.images
                         ],
@@ -144,3 +152,11 @@ def create_product_search_tool(
         return json.dumps(response, ensure_ascii=False)
 
     return search_products
+
+
+def _requested_first(colors: list[str], requested: str | None) -> list[str]:
+    if not requested or not requested.strip():
+        return colors
+
+    wanted = requested.strip().lower()
+    return sorted(colors, key=lambda value: wanted not in value.lower())
