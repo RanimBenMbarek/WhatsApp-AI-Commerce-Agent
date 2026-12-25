@@ -128,6 +128,11 @@ META_APP_SECRET=...
 SHIPPING_FEE=7.00                  # unset = checkout preview unavailable
 ORDERS_ENABLED=false               # true = Confirm button can create orders
 
+# Agent memory (optional, defaults shown)
+AGENT_MEMORY=postgres              # memory = keep it in RAM, lost on restart
+CONVERSATION_TIMEOUT_HOURS=24      # idle time before a new conversation starts
+AGENT_CONTEXT_MESSAGES=20          # recent messages sent to the model
+
 # Optional, for invoices
 SELLER_NAME=...
 SELLER_ADDRESS=...
@@ -137,6 +142,12 @@ SELLER_CONTACT=...
 Settings are cached, so restart the server after changing `.env`.
 
 The database schema lives in Supabase; this repository has no migrations.
+
+Agent memory is stored in PostgreSQL by LangGraph's `PostgresSaver`. Create its tables once, with row level security enabled like the other tables:
+
+```bash
+uv run python -m app.scripts.setup_agent_memory
+```
 
 ### Run
 
@@ -170,6 +181,8 @@ curl -X POST http://127.0.0.1:8000/api/v1/agent/chat \
 | `python -m app.scripts.catalog_readiness` | Read-only report of verified, demo and orderable variants |
 | `python -m app.scripts.import_verified_catalog FILE.csv` | Validate a `sku,price,stock_quantity` CSV and show the changes (dry run) |
 | `python -m app.scripts.import_verified_catalog FILE.csv --apply` | Write them and mark those variants as verified (all rows or none) |
+| `python -m app.scripts.setup_agent_memory` | Create the agent memory tables (safe to run again) |
+| `python -m app.scripts.prune_agent_memory [--days 30] [--customer ID] [--apply]` | Delete the memory of conversations closed for more than 30 days, or of one customer. Dry run unless `--apply`; the message history is kept |
 
 ---
 

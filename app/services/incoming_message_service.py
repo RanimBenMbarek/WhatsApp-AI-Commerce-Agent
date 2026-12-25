@@ -3,6 +3,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.db.session import SessionLocal
 from app.models import Message
 from app.repositories.customer_repository import CustomerRepository
@@ -60,6 +61,10 @@ class IncomingMessageService:
                 name=message.contact_name,
             )
 
+            self.conversation_repository.close_inactive_for_customer(
+                customer_id=customer.id,
+                timeout_hours=get_settings().conversation_timeout_hours,
+            )
             conversation = self.conversation_repository.get_open_for_customer(
                 customer_id=customer.id,
             )

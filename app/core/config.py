@@ -1,8 +1,9 @@
 
 from decimal import Decimal
 from functools import lru_cache
+from typing import Literal
 
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
@@ -29,6 +30,10 @@ class Settings(BaseSettings):
     currency: str = "EUR"
     shipping_fee: Decimal | None = None
     orders_enabled: bool = False
+
+    agent_memory: Literal["postgres", "memory"] = "postgres"
+    conversation_timeout_hours: int = Field(default=24, gt=0)
+    agent_context_messages: int = Field(default=20, gt=0)
 
     model_config = SettingsConfigDict(
         env_file=".env",

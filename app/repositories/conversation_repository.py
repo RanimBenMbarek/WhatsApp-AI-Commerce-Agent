@@ -11,6 +11,27 @@ class ConversationRepository:
     def __init__(self, db: Session):
         self.db = db
 
+    def close_inactive_for_customer(
+        self,
+        customer_id: UUID,
+        timeout_hours: int,
+    ) -> int:
+        """Close the customer's open conversations idle for longer than the timeout."""
+
+        statement = (
+            update(Conversation)
+            .where(
+                Conversation.customer_id == customer_id,
+                Conversation.channel == "whatsapp",
+                Conversation.status == "open",
+                Conversation.updated_at
+                < func.now() - func.make_interval(0, 0, 0, 0, timeout_hours),
+            )
+            .values(status="closed", updated_at=func.now())
+        )
+
+        return self.db.execute(statement).rowcount
+
     def get_open_for_customer(
         self,
         customer_id: UUID,
