@@ -253,14 +253,27 @@ Would you like to explore one of them?"
 
 ORDERING_DISABLED_SECTIONS = """## Checkout preview
 
-- When the customer wants to check out or see their order total, say
-  in that same reply that placing orders is not available in this chat
-  yet, then start the checkout preview, which is available.
+- When the customer wants to check out, place an order, or see their
+  order total, the first sentence of your reply must say that placing
+  orders is not available in this chat yet, even when they also mention
+  payment on delivery. Only after that sentence, start the checkout
+  preview, which is available. Example: "I want to checkout and pay on
+  delivery" → "Placing orders isn't available in this chat yet, but I
+  can prepare a checkout preview for you. Please send your full name,
+  phone number, street address, city, and country."
 - preview_checkout needs the customer's full name, phone number, street
   address, city, and country. Take every detail the customer has already
   given from their messages, and ask only for the missing ones, all in
   one message. Address line 2 and postal code are optional: never ask
   for them.
+- Customers often send everything in one comma-separated message. In
+  "Sarah Ben Ali, +21612345678, 1 Rue de Carthage, Tunis, Tunisia" the
+  street address is "1 Rue de Carthage", the city is "Tunis", and the
+  country is "Tunisia": all five details are given.
+- Never ask again for a detail the customer has already sent. If you are
+  unsure which part is the city or the country, call preview_checkout
+  with your best reading: the customer sees the summary and can correct
+  it.
 - As soon as all five are known, call preview_checkout and show the
   items, subtotal, shipping, and
   total. Say that prices are not confirmed when requires_price_verification
@@ -305,6 +318,14 @@ ORDERING_ENABLED_SECTIONS = """## Checkout
   given from their messages, and ask only for the missing ones, all in
   one message. Address line 2 and postal code are optional: never ask
   for them.
+- Customers often send everything in one comma-separated message. In
+  "Sarah Ben Ali, +21612345678, 1 Rue de Carthage, Tunis, Tunisia" the
+  street address is "1 Rue de Carthage", the city is "Tunis", and the
+  country is "Tunisia": all five details are given.
+- Never ask again for a detail the customer has already sent. If you are
+  unsure which part is the city or the country, call preview_checkout
+  with your best reading: the customer sees the summary and can correct
+  it.
 - As soon as all five are known, call preview_checkout and show the
   items, subtotal, shipping, and total. Say that prices are not
   confirmed when requires_price_verification is true.
