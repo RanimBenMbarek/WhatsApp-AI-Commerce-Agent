@@ -21,6 +21,7 @@ from app.utils.product_cards import (
 
 HISTORY_MESSAGE_LIMIT = 20
 MAX_HISTORY_MESSAGE_LENGTH = 1000
+CAROUSEL_HISTORY_MARKER = "[Product carousel shown]"
 # Non-text types the messages table accepts; any other is stored as "other".
 STORED_MEDIA_TYPES = frozenset({"image", "audio", "video", "document", "location"})
 
@@ -161,7 +162,7 @@ class IncomingMessageService:
         return tuple(
             ConversationTurn(
                 role="customer" if message.direction == "inbound" else "assistant",
-                text=message.content[:MAX_HISTORY_MESSAGE_LENGTH],
+                text=_history_text(message),
             )
             for message in self.message_repository.get_recent_history(
                 conversation_id=conversation_id,
@@ -325,3 +326,12 @@ def process_incoming_message(
 
     with SessionLocal() as db:
         return IncomingMessageService(db).process(message)
+
+
+def _history_text(message: Message) -> str:
+    text = message.content[:MAX_HISTORY_MESSAGE_LENGTH]
+
+    if (message.message_metadata or {}).get("kind") == PRODUCT_CAROUSEL_KIND:
+        return f"{text}\n{CAROUSEL_HISTORY_MARKER}"
+
+    return text

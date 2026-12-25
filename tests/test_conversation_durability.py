@@ -18,6 +18,7 @@ from app.api.webhooks.whatsapp import UNSUPPORTED_MESSAGE_REPLY, router
 from app.schemas.commerce import ConversationTurn
 from app.services.commerce_agent_service import CommerceAgentService
 from app.services.incoming_message_service import (
+    CAROUSEL_HISTORY_MARKER,
     HISTORY_MESSAGE_LIMIT,
     MAX_HISTORY_MESSAGE_LENGTH,
     IncomingMessageResult,
@@ -27,6 +28,7 @@ from app.services.whatsapp_webhook_parser import (
     IncomingWhatsAppMessage,
     parse_incoming_messages,
 )
+from app.utils.product_cards import PRODUCT_CAROUSEL_KIND
 
 SENDER = "21612345678"
 
@@ -129,8 +131,17 @@ def test_unsupported_message_is_stored_with_an_allowed_type(repositories, whatsa
 def test_text_message_loads_history_without_itself(repositories):
     current_id = repositories.messages.add_inbound_if_new.return_value
     repositories.messages.get_recent_history.return_value = [
-        SimpleNamespace(direction="inbound", content="Show me black dresses"),
-        SimpleNamespace(direction="outbound", content="x" * (MAX_HISTORY_MESSAGE_LENGTH + 50)),
+        SimpleNamespace(direction="inbound", content="Show me black dresses", message_metadata=None),
+        SimpleNamespace(
+            direction="outbound",
+            content="Here are some black dresses",
+            message_metadata={"kind": PRODUCT_CAROUSEL_KIND, "product_ids": []},
+        ),
+        SimpleNamespace(
+            direction="outbound",
+            content="x" * (MAX_HISTORY_MESSAGE_LENGTH + 50),
+            message_metadata={},
+        ),
     ]
 
     result = repositories.service.process(
@@ -142,6 +153,7 @@ def test_text_message_loads_history_without_itself(repositories):
     assert kwargs["limit"] == HISTORY_MESSAGE_LIMIT == 20
     assert result.history == (
         ConversationTurn("customer", "Show me black dresses"),
+        ConversationTurn("assistant", f"Here are some black dresses\n{CAROUSEL_HISTORY_MARKER}"),
         ConversationTurn("assistant", "x" * MAX_HISTORY_MESSAGE_LENGTH),
     )
 
