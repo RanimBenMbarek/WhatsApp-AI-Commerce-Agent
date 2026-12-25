@@ -7,7 +7,7 @@ from uuid import uuid4
 import pytest
 
 from app.tools import product_availability, product_search
-from app.tools.product_availability import DEMO_DATA_NOTICE
+from app.tools.product_availability import DEMO_DATA_NOTICE, NO_MATCHING_VARIANT_MESSAGE
 
 
 VARIANT_ID = uuid4()
@@ -145,3 +145,54 @@ def test_search_lists_every_color_with_the_requested_one_first(monkeypatch):
 
     assert result["products"][0]["colors"] == ["Black", "Beige", "Gray"]
     repository.get_active_colors.assert_called_once_with([product.id])
+
+
+def availability_with_sizes(monkeypatch, filters, sold):
+    product = SimpleNamespace(id=uuid4(), name="Wrap Dress")
+    repository = MagicMock()
+
+    def get_variants(product_id, color=None, size=None):
+        matching = [
+            variant
+            for variant in sold
+            if (size is None or variant.size == size)
+            and (color is None or variant.color == color)
+        ]
+        return product, matching
+
+    repository.get_variants_by_conditions.side_effect = get_variants
+    monkeypatch.setattr(
+        product_availability, "ProductRepository", MagicMock(return_value=repository)
+    )
+    tool = product_availability.create_product_availability_tool(
+        session_factory=session_factory()
+    )
+    return json.loads(tool.invoke({"product_id": str(product.id), **filters}))
+
+
+def sold_variants():
+    variants = []
+
+    for size, color in (("S", "Black"), ("M", "Black"), ("L", "Red")):
+        variant = make_variant(price_is_demo=False, stock_is_demo=False)
+        variant.size, variant.color = size, color
+        variants.append(variant)
+
+    return variants
+
+
+def test_unsold_size_returns_the_available_sizes_and_colors(monkeypatch):
+    result = availability_with_sizes(monkeypatch, {"size": "38"}, sold_variants())
+
+    assert result["variants"] == []
+    assert result["available_sizes"] == ["L", "M", "S"]
+    assert result["available_colors"] == ["Black", "Red"]
+    assert result["message"] == NO_MATCHING_VARIANT_MESSAGE
+
+
+def test_matching_size_returns_no_alternatives(monkeypatch):
+    result = availability_with_sizes(monkeypatch, {"size": "M"}, sold_variants())
+
+    assert [variant["size"] for variant in result["variants"]] == ["M"]
+    assert "available_sizes" not in result
+    assert "message" not in result

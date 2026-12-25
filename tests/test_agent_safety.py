@@ -254,3 +254,10 @@ def test_prompt_forbids_invented_details_and_lists_unavailable_features():
     assert "get_store_policy" in SYSTEM_PROMPT
     assert "not available in this chat yet" in SYSTEM_PROMPT
     assert "Never mention a website, URL, email address" in SYSTEM_PROMPT
+
+
+def test_prompt_forbids_size_swaps_listed_products_and_wrong_price_notes():
+    assert "Never substitute or convert a size or color." in SYSTEM_PROMPT
+    assert "Never list product names as text instead." in SYSTEM_PROMPT
+    assert '"[Product carousel shown]"' in SYSTEM_PROMPT
+    assert 'without "not confirmed"' in SYSTEM_PROMPT

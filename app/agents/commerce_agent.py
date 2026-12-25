@@ -131,7 +131,8 @@ def unverified_detail_guard(
                     f"it contained {', '.join(details)}. No tool provided "
                     "this information. Rewrite the reply without any "
                     "currency, website, URL, or email address. Give prices "
-                    "as plain numbers and say when they are not confirmed."
+                    "as plain numbers, and say a price is not confirmed only "
+                    "when the tool marked it as demo."
                 )
             ),
         ],

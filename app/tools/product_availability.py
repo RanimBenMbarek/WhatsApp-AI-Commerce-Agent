@@ -20,6 +20,13 @@ DEMO_DATA_NOTICE = (
 )
 
 
+NO_MATCHING_VARIANT_MESSAGE = (
+    "No variant matches the requested size or color. Tell the customer, "
+    "offer the available sizes and colors, and let them choose. Never "
+    "pick or convert to another size or color yourself."
+)
+
+
 def data_status(is_demo: bool) -> str:
     return "demo_not_confirmed" if is_demo else "confirmed"
 
@@ -49,6 +56,8 @@ def create_product_availability_tool(
         Never claim live availability when stock_is_demo is true.
         """
 
+        all_variants: list[ProductVariant] = []
+
         with session_factory() as session:
             repository = ProductRepository(session)
             product, variants = repository.get_variants_by_conditions(
@@ -56,6 +65,11 @@ def create_product_availability_tool(
                 color=color,
                 size=size,
             )
+
+            if product is not None and not variants and (color or size):
+                _, all_variants = repository.get_variants_by_conditions(
+                    product_id=product_id,
+                )
 
         if product is None:
             result ={
@@ -86,6 +100,15 @@ def create_product_availability_tool(
                     ],
             }
 
+            if all_variants:
+                result["available_sizes"] = _distinct(
+                    variant.size for variant in all_variants
+                )
+                result["available_colors"] = _distinct(
+                    variant.color for variant in all_variants
+                )
+                result["message"] = NO_MATCHING_VARIANT_MESSAGE
+
             if any(
                 variant.price_is_demo or variant.stock_is_demo
                 for variant in variants
@@ -93,5 +116,9 @@ def create_product_availability_tool(
                 result["customer_notice"] = DEMO_DATA_NOTICE
 
         return json.dumps(result, ensure_ascii=False)
-        
+
     return check_product_availability
+
+
+def _distinct(values) -> list[str]:
+    return sorted({value for value in values if value})
