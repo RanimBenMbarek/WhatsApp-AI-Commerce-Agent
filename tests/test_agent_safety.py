@@ -14,16 +14,19 @@ from pydantic import Field
 from sqlalchemy.exc import OperationalError
 
 from app.agents.commerce_agent import (
+    PRODUCTS_FALLBACK,
     REWRITE_MARKER,
     SAFE_REPLY,
     TOOL_FAILURE_MESSAGE,
     find_unverified_details,
     handle_tool_error,
+    presents_products_without_search,
     product_context_prompt,
     unverified_detail_guard,
 )
 from app.agents.context import CommerceAgentContext
 from app.agents.prompts import SYSTEM_PROMPT
+from app.schemas.commerce import ContextProduct, ProductContext
 from app.services.commerce_agent_service import CommerceAgentService
 from app.services.policy_service import StorePolicyService
 from app.tools.store_policy_tool import create_store_policy_tools
@@ -79,8 +82,10 @@ def tool_call(name: str, args: dict | None = None) -> AIMessage:
     return AIMessage(content="", tool_calls=[{"name": name, "args": args or {}, "id": "call-1"}])
 
 
-def ask(agent, text="How much is it?"):
-    return CommerceAgentService(agent).generate_response(uuid4(), uuid4(), text)
+def ask(agent, text="How much is it?", product_context=None):
+    return CommerceAgentService(agent).generate_response(
+        uuid4(), uuid4(), text, product_context
+    )
 
 
 @pytest.mark.parametrize(
@@ -261,3 +266,90 @@ def test_prompt_forbids_size_swaps_listed_products_and_wrong_price_notes():
     assert "Never list product names as text instead." in SYSTEM_PROMPT
     assert '"[Product carousel shown]"' in SYSTEM_PROMPT
     assert 'without "not confirmed"' in SYSTEM_PROMPT
+
+
+SHOWN = ProductContext(
+    shown_products=(
+        ContextProduct(1, uuid4(), "Ribbed Slit Wrap Dress"),
+        ContextProduct(2, uuid4(), "Puff Sleeve Midi Dress"),
+    )
+)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Here are some lovely black dresses for you to check out! ✨",
+        "I found some beautiful options for you!",
+        "J'ai trouvé quelques robes noires pour vous.",
+        "Voici quelques articles qui pourraient vous plaire.",
+        "You could try the Ribbed Slit Wrap Dress or the Puff Sleeve Midi Dress.",
+    ],
+)
+def test_products_presented_without_a_tool_call_are_flagged(text):
+    assert presents_products_without_search(text, [], SHOWN)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Here are the available sizes: S, M, L.",
+        "The Ribbed Slit Wrap Dress comes in S, M and L.",
+        "Would you like to see dresses or skirts?",
+        "Here is the dress you selected.",
+    ],
+)
+def test_normal_replies_without_tools_are_not_flagged(text):
+    assert not presents_products_without_search(text, [], SHOWN)
+
+
+def test_replies_after_a_tool_call_are_not_flagged():
+    turn = [tool_call("view_cart"), ToolMessage("{}", tool_call_id="call-1")]
+
+    assert not presents_products_without_search(
+        "Here are the items in your cart.", turn, SHOWN
+    )
+
+
+def test_products_announced_without_search_lead_to_a_search():
+    model = ScriptedModel(
+        replies=[
+            AIMessage(content="Here are some lovely black dresses! Would you like to explore one?"),
+            tool_call("search_products", {"query": "black dress"}),
+            AIMessage(content="Here are some lovely black dresses! Would you like to explore one?"),
+        ]
+    )
+
+    response = ask(build_agent(model), "yes show me", SHOWN)
+
+    rewrite_request = model.calls[1][-1]
+    assert isinstance(rewrite_request, SystemMessage)
+    assert "search_products" in rewrite_request.content
+    assert [product["id"] for product in response.products] == ["p1"]
+    assert response.text.startswith("Here are some lovely black dresses")
+
+
+def test_products_still_announced_without_search_become_a_question():
+    model = ScriptedModel(replies=[AIMessage(content="I found some lovely options for you!")])
+
+    response = ask(build_agent(model), "yes show me", SHOWN)
+
+    assert response.text == PRODUCTS_FALLBACK
+    assert response.products == []
+    assert len(model.calls) == 2
+
+
+def test_both_problems_are_named_in_one_rewrite():
+    model = ScriptedModel(
+        replies=[
+            AIMessage(content="Here are some dresses from $40!"),
+            AIMessage(content="Which dresses would you like to see?"),
+        ]
+    )
+
+    response = ask(build_agent(model), "yes show me", SHOWN)
+
+    rewrite_request = model.calls[1][-1].content
+    assert "a currency" in rewrite_request
+    assert "products without searching" in rewrite_request
+    assert response.text == "Which dresses would you like to see?"
